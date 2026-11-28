@@ -1,0 +1,168 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{cite}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{\textbf{Combinatorial Deconstruction of Distributed C2 Infrastructure via eBPF/XDP Telemetry and Binomial Subsequence Matching}}
+
+\author{
+    \textbf{Axel Domingo Padilla Arriaga}\\
+    Independent Security Systems \& Network Forensics Research
+}
+
+\date{November 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Coordinated credential brute-force and Command-and-Control (C2) scanning campaigns increasingly rely on multi-tenant VPS hosting, proxy relays, and synchronized batch schedulers to evade fixed per-host rate limits. Performing userspace Deep Packet Inspection (DPI) at multi-gigabit ingress imposes significant CPU and memory allocation overhead on edge collectors. In this study, we formalize \textit{Meruprast\={a}ra}, a combinatorial behavioral telemetry framework that maps transport header events at the Linux eBPF/XDP hook onto a 17-symbol discrete action alphabet $\Sigma$ and classifies host roles via binomial-weighted ordered-subsequence alignment and inter-arrival cadence statistics. We analyze a 7.07-day multi-continent dataset ($605,094$~s) captured across 20 geographically distributed edge sensors comprising $4,971,122$ ingested flow events across 551 unique IPv4 sources ($8.215\text{ events/s}$ aggregate). Every tracked IPv4 address recorded identically $9,022$ events with mean inter-arrival interval $\Delta t = 67.08$~s ($\sigma = 1.28$~s, $1.91\%$ timing jitter), characteristic of centralized timer-driven scheduling alongside bucketed upstream aggregation. Entropy profiling of 64-bit hexadecimal instance watermarks ($\bar{H} = 3.22$~bits/character across 550 distinct 4-hex prefixes) indicates uncoordinated per-instance token generation, while ordered-subsequence decomposition isolates a single dual-channel coordination endpoint (\texttt{141.98.83.48}) from 550 single-channel worker nodes.
+\end{abstract}
+
+\section{Introduction}
+Distributed credential stuffing and unauthorized SSH/service scanning campaigns distribute traffic across hundreds of ephemeral VPS hosts spanning high-risk Autonomous System Numbers (ASNs). A recurrent challenge in network forensics is role attribution: high-volume scanning sources are frequently disposable worker instances, whereas command coordination nodes exhibit distinct multi-channel protocol signatures and temporal cadences.
+
+Extracting header behavioral features inside Linux Extended Berkeley Packet Filter (eBPF) hooks attached at the eXpress Data Path (\texttt{XDP\_DRV}) driver boundary enables stateless telemetry capture prior to \texttt{sk\_buff} kernel allocation. In this work, we evaluate binomial-weighted subsequence classification and statistical cadence detection across a seven-day multi-continent telemetry trace.
+
+\section{System Architecture and Detection Model}
+
+\subsection{Distributed Edge Sensor Deployment}
+The corpus spans 20 edge vantage points across North America, Western Europe, and Asia-Pacific running compiled eBPF/XDP probes attached at driver level (\texttt{XDP\_DRV}).
+
+\subsection{Discrete Action Alphabet ($\Sigma_{17}$)}
+Observed transport behaviors are abstracted onto a 17-symbol alphabet $\Sigma = \{a_1, a_2, \dots, a_{17}\}$ derived from TCP control flags, window scaling, TLS/timing features, and local filter actions. Four high-signal indicators govern campaign decomposition:
+\begin{itemize}
+    \item $a_{12}$ (\texttt{connect\_c2\_like}): Repetitive TCP SYN initiation bursts with static window signatures targeting SSH authentication endpoints.
+    \item $a_{13}$ (\texttt{dns\_tunnel\_or\_doh}): Concurrent control-channel synchronization and volumetric HTTP/DNS transport activity.
+    \item $a_{14}$ (\texttt{kill\_security\_agent}): Kernel-enforced packet drops issued by local XDP policy maps.
+    \item $a_{17}$ (\texttt{stealth\_heartbeat}): Periodic low-variance keepalive bursts matching fixed timer intervals.
+\end{itemize}
+
+\subsection{Binomial Subsequence Scoring and Role Classification}
+Let $\mathbf{s} = (s_1, \dots, s_m) \in \Sigma^m$ denote an ordered action window and $\mathbf{p} = (p_1, \dots, p_k)$ ($k \le m$) a reference threat pattern. Subsequence alignment assigns combinatorial weights derived from binomial entries $\binom{m}{j}$ (Pascal/Meru Prast\={a}ra array):
+\begin{equation}
+\Omega(\mathbf{s}, \mathbf{p}) = \sum_{j=k}^{m} \binom{m}{j} \cdot \mathbf{1}_{\{\mathbf{p} \sqsubseteq \mathbf{s}_{1:j}\}},
+\end{equation}
+rewarding compact ordered matches. Deterministic per-host role partitioning executes over the per-window action set $S(ip) \subseteq \Sigma$:
+\begin{equation}
+\text{Role}(ip) =
+\begin{cases}
+\texttt{console}, & \{a_{12}, a_{13}\} \subseteq S(ip), \\
+\texttt{worker}, & a_{12} \in S(ip) \land a_{13} \notin S(ip), \\
+\texttt{scanner\_drop}, & a_{14} \in S(ip) \land a_{12} \notin S(ip), \\
+\texttt{unclassified}, & \text{otherwise},
+\end{cases}
+\end{equation}
+paired with a temporal periodicity detector flagging deterministic beacon timers whenever coefficient of variation jitter satisfies $J = \sigma_{\Delta t} / \overline{\Delta t} \le 0.03$.
+
+\section{Empirical Dataset Analysis}
+
+\subsection{Telemetry Volume and Cadence}
+Continuous monitoring spanned September 6, 2026 (14:31:02 UTC) to September 13, 2026 (16:16:00 UTC), totaling $605,094$~seconds ($\sim 7.07$~days).
+
+\begin{table}[h]
+\centering
+\small
+\caption{Aggregated Multi-Continent Telemetry Metrics}
+\label{tab:metrics}
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Parameter} & \textbf{Observed Value} \\
+\midrule
+Monitoring Window & $605,094\text{ s}$ ($\sim 7.07$ days) \\
+Distributed Vantage Points & $20\text{ edge sensors}$ \\
+Total Recorded Events & $4,971,122\text{ events}$ \\
+Aggregate Ingress Rate & $8.215\text{ events/s}$ ($\sim 686\text{k ev/day}$) \\
+Tracked Public IPv4 Sources & $551\text{ hosts}$ \\
+Events per Tracked Host & $9,022\text{ events}$ (uniform) \\
+Mean Inter-Arrival Interval & $67.08\text{ s}$ ($\sigma = 1.28\text{ s}$) \\
+Timing Jitter ($\sigma / \overline{\Delta t}$) & $1.91\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As summarized in Table~\ref{tab:metrics}, aggregate daily volume stabilized between $685,000$ and $691,000$ events/day across all 20 vantage points.
+
+\subsection{Synchronized Periodicity}
+Across all $551$ unique IPv4 sources, every address logged identically $9,022$ events over $605,094$~s, corresponding to a uniform inter-arrival mean of $\Delta t = 605,094 / 9,022 = 67.08\text{ s}$ with relative standard deviation $J = 1.91\%$ (well below the $3\%$ beacon threshold). While ingestion-pipeline windowing contributes to count uniformity (Section~\ref{sec:threats}), the low per-stream timing jitter indicates automated timer orchestration rather than organic human interaction.
+
+\subsection{Instance Cookie Shannon Entropy}
+Hosts emitted 64-bit hexadecimal instance tokens formatted as \texttt{wm-\{16 hex digits\}}. Character-level Shannon entropy,
+\begin{equation}
+H(T) = -\sum_{c \in \mathcal{A}} P(c) \log_2 P(c),
+\end{equation}
+yielded mean $\bar{H} = 3.22\text{ bits/char}$ (against the $4.00\text{ bits/char}$ 16-symbol asymptotic bound) and $550$ unique 4-character hex prefixes out of $551$ hosts ($<0.18\%$ collision rate), consistent with local per-instance cryptographic PRNG initialization (\texttt{secrets.token\_hex(8)}) rather than a static hard-coded campaign token.
+
+\subsection{Role Decomposition and ASN Concentration}
+Applying the action-set classifier separated the $551$ tracked endpoints into $550$ monochromatic worker nodes ($a_{12}$ only) and a single dual-channel coordination node ($a_{12} \land a_{13}$) at \texttt{141.98.83.48}. Table~\ref{tab:asn} details the top hosting prefixes, showing $57.7\%$ concentration ($318$ IPs) across roughly $30$ \texttt{/24} blocks.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Autonomous System and Prefix Concentration}
+\label{tab:asn}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{BGP Prefix} & \textbf{Hosts} & \textbf{Share} & \textbf{ASN} \\
+\midrule
+\texttt{91.92.0.0/16} & 53 & 9.62\% & AS51341 \\
+\texttt{45.148.10.0/24} & 7 & 1.27\% & AS48090 \\
+\texttt{94.154.43.0/24} & 7 & 1.27\% & AS219502 \\
+\texttt{195.178.110.0/24} & 6 & 1.09\% & AS48090 \\
+\texttt{92.118.39.0/24} & 6 & 1.09\% & AS47890 \\
+\texttt{2.57.121.0/24} & 5 & 0.91\% & AS47890 \\
+\texttt{62.60.130.0/24} & 5 & 0.91\% & AS215930 \\
+\texttt{141.98.83.0/24} & 4 & 0.73\% & AS209588 (Dual-Ch.) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Defensive Countermeasures}
+Observed structural invariants suggest two targeted mitigations: (1) upstream BGP Remotely Triggered Black Hole (RTBH) filtering or strict rate limiting against dense malicious transit allocations (e.g., \texttt{91.92.0.0/16}), and (2) stateful eBPF/XDP cadence filters flagging flows exhibiting $67.08 \pm 1.5\text{ s}$ inter-arrival regularity coupled with repeated SSH handshake failures.
+
+\section{Threats to Validity and Limitations}
+\label{sec:threats}
+\begin{itemize}
+    \item \textbf{Upstream Ingestion Aggregation:} Exact per-IP equality ($9,022$ events across all $551$ hosts) reflects upstream telemetry collector bucketing; validating microsecond-level packet arrival distributions on un-bucketed raw PCAP captures remains required to rule out collector quota artifacts.
+    \item \textbf{Infrastructure Attribution Ambiguity:} External threat-intelligence corroboration indicates multiple public services exposed on \texttt{141.98.83.48}, consistent with a compromised multi-tenant VPS relay rather than definitive attribution of a dedicated adversary command server.
+    \item \textbf{Classifier Comparative Benchmarks:} Evaluating precision, recall, and per-packet XDP vs.\ userspace IDS throughput on labeled ground-truth PCAP replay suites remains future experimental work.
+\end{itemize}
+
+\section{Data Availability}
+Sanitized analysis code (\texttt{meruprastara\_matcher.py}), offline verification tests, anonymized IOC samples, and threat documentation are publicly available at \url{https://github.com/deliciosoradha/ebpf-binomial-c2-forensics} and archived on Zenodo (\url{https://doi.org/10.5281/zenodo.24031871}), with immutable cryptographic digests of the full evidence bundle:
+\begin{itemize}
+    \item \textbf{IOC CSV Export (SHA-256):} \\ \texttt{\scriptsize 134e0153d332edc6be091198bce125a75c75500dfc5fb2d862ac0760b1399904}
+    \item \textbf{STIX 2.1 Threat Bundle JSON (SHA-256):} \\ \texttt{\scriptsize 41966bbf54b644dc2234e6366a9ab33b2e58d15495d927a0ad3ec6808f04e7f6}
+    \item \textbf{Aggregated Telemetry Summary (SHA-256):} \\ \texttt{\scriptsize 18b4967afa3b6f791b22b4cca3fbefa6f2514ad9bddcc6aeb1153af42dd11e36}
+\end{itemize}
+Raw packet captures and sensor credentials remain withheld to prevent operational exposure of participating monitoring endpoints.
+
+\section{Conclusion}
+Combinatorial subsequence alignment over an eBPF/XDP discrete action alphabet combined with temporal cadence analysis and watermark entropy profiling isolated role asymmetry ($1$ dual-channel node vs.\ $550$ monochromatic scanners) and hosting concentration across $4.97\times 10^6$ multi-continent telemetry events without payload decryption.
+
+\begin{thebibliography}{10}
+\bibitem{paxson1999}
+V.~Paxson, ``Bro: a system for detecting network intruders in real-time,'' \emph{Computer Networks}, vol.~31, no.~23, pp.~2435--2463, 1999.
+\bibitem{xdp2018}
+T.~H{\o}iland-J{\o}rgensen et al., ``The eXpress data path: fast programmable packet processing in the Linux kernel,'' in \emph{Proc. ACM CoNEXT}, 2018, pp.~54--66.
+\bibitem{rossow2012}
+C.~Rossow et al., ``Prudent practices for designing malware experiments: status quo and outlook,'' in \emph{IEEE S\&P}, 2012, pp.~65--79.
+\bibitem{gu2008botminer}
+G.~Gu et al., ``BotMiner: Clustering Analysis of Network Traffic for Protocol- and Structure-Independent Botnet Detection,'' in \emph{USENIX Security}, 2008, pp.~139--154.
+\bibitem{bilge2012exposure}
+L.~Bilge et al., ``EXPOSURE: Finding Malicious Domains Using Passive DNS Analysis,'' in \emph{NDSS}, 2011.
+\end{thebibliography}
+
+\end{document}
